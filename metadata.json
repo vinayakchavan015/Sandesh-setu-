@@ -1,0 +1,6 @@
+{
+  "name": "SandeshSetu",
+  "description": "Bulk WhatsApp reminder platform for overdue customer bills and arrears with Excel/CSV import, dynamic variables, live message preview, and delivery tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
