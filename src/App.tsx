@@ -3,7 +3,6 @@ import {
   FileText,
   LayoutDashboard,
   Menu,
-  MessageSquare,
   Send,
   Settings,
   Users,
@@ -14,6 +13,7 @@ import {CampaignWizard} from './components/CampaignWizard';
 import {ContactsView} from './components/ContactsView';
 import {DashboardView} from './components/DashboardView';
 import {HistoryView} from './components/HistoryView';
+import {PWAInstallButton} from './components/PWAInstallButton';
 import {SettingsView} from './components/SettingsView';
 import {TemplatesView} from './components/TemplatesView';
 import {TRANSLATIONS} from './i18n';
@@ -192,9 +192,11 @@ export default function App() {
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-white border-r border-slate-200 sticky top-0 h-screen">
         <div className="h-16 px-5 border-b border-slate-200 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#0B7A5C] text-white flex items-center justify-center shrink-0">
-            <MessageSquare className="w-4 h-4" />
-          </div>
+          <img
+            src="/pwa-192x192.png"
+            alt={t.brandName}
+            className="w-8 h-8 rounded-lg shrink-0"
+          />
           <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
             {t.brandName}
           </span>
@@ -223,6 +225,7 @@ export default function App() {
         </nav>
 
         <div className="p-4 border-t border-slate-200 space-y-3">
+          <PWAInstallButton language={language} compact />
           <div className="text-xs text-slate-500 truncate">{senderName}</div>
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
             <button
@@ -257,9 +260,11 @@ export default function App() {
           <aside className="relative w-72 max-w-[82vw] bg-white h-full flex flex-col border-r border-slate-200">
             <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-[#0B7A5C] text-white flex items-center justify-center">
-                  <MessageSquare className="w-4 h-4" />
-                </div>
+                <img
+                  src="/pwa-192x192.png"
+                  alt={t.brandName}
+                  className="w-8 h-8 rounded-lg shrink-0"
+                />
                 <span className="text-base font-bold text-slate-900">{t.brandName}</span>
               </div>
               <button
@@ -293,7 +298,8 @@ export default function App() {
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-slate-200">
+            <div className="p-4 border-t border-slate-200 space-y-3">
+              <PWAInstallButton language={language} compact />
               <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
                 <button
                   type="button"

@@ -1,6 +1,7 @@
-import {CheckCircle2, Globe, ShieldCheck} from 'lucide-react';
+import {CheckCircle2, Download, Globe, ShieldCheck} from 'lucide-react';
 import type {Translations} from '../i18n';
 import type {Language, WhatsAppApiStatus} from '../types';
+import {PWAInstallButton} from './PWAInstallButton';
 
 interface SettingsViewProps {
   t: Translations;
@@ -19,11 +20,55 @@ export function SettingsView({
   onChangeLanguage,
   onChangeSenderName,
 }: SettingsViewProps) {
+  const isMarathi = language === 'mr';
+
   return (
     <div className="space-y-6 max-w-3xl">
       <div className="pb-5 border-b border-slate-200">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">{t.settings.title}</h1>
         <p className="text-sm text-slate-600 mt-1">{t.settings.subtitle}</p>
+      </div>
+
+      {/* App Logo & Install */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <img
+            src="/pwa-192x192.png"
+            alt="SandeshSetu app logo"
+            className="w-16 h-16 rounded-2xl border border-slate-200 shrink-0"
+          />
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-slate-900">
+              {isMarathi ? 'ॲप लोगो आणि इन्स्टॉलेशन' : 'App Logo & Install'}
+            </h2>
+            <p className="text-xs text-slate-600">
+              {isMarathi
+                ? 'मोबाईल किंवा कॉम्प्युटरवर इन्स्टॉल करा किंवा WhatsApp Business प्रोफाइलसाठी लोगो डाउनलोड करा.'
+                : 'Install on mobile/desktop or download the logo for your WhatsApp Business profile.'}
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <a
+                href="/pwa-512x512.png"
+                download="SandeshSetu_Logo_512.png"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#0B7A5C] hover:underline"
+              >
+                <Download className="w-3.5 h-3.5" />
+                PNG (512×512)
+              </a>
+              <a
+                href="/icon.svg"
+                download="SandeshSetu_Logo.svg"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#0B7A5C] hover:underline"
+              >
+                <Download className="w-3.5 h-3.5" />
+                SVG
+              </a>
+            </div>
+          </div>
+        </div>
+        <div className="shrink-0">
+          <PWAInstallButton language={language} />
+        </div>
       </div>
 
       {/* Sender Profile & Language */}

@@ -34,7 +34,7 @@ import {
   buildWhatsAppLink,
   formatPhoneDisplay,
 } from '../utils/phone';
-import {formatINR, renderTemplateMessage} from '../utils/template';
+import {formatINR, guessColumnByKeywords, renderTemplateMessage} from '../utils/template';
 
 interface DispatchRunnerProps {
   t: Translations;
@@ -90,6 +90,22 @@ export function DispatchRunner({
   const estMinutes = Math.max(1, Math.ceil((pendingRecipients.length * avgDelay) / 60));
 
   const currentRecipient = pendingRecipients[0] || null;
+  const meterIdColumn = useMemo(
+    () =>
+      guessColumnByKeywords(campaign.columns, [
+        'consumer number',
+        'consumer no',
+        'meter number',
+        'meter no',
+        'meter',
+        'account no',
+        'account',
+        'id',
+        'ग्राहक क्र',
+        'मीटर',
+      ]),
+    [campaign.columns],
+  );
 
   const filteredTable = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -550,6 +566,11 @@ export function DispatchRunner({
                     {formatPhoneDisplay(currentRecipient.phone, campaign.countryCode)}
                   </span>
                 </div>
+                {meterIdColumn && currentRecipient.row[meterIdColumn] && (
+                  <p className="text-xs font-mono tabular-nums text-slate-600 mt-0.5">
+                    {t.wizard.consumerNoLabel}: {currentRecipient.row[meterIdColumn]}
+                  </p>
+                )}
               </div>
               {currentRecipient.amount !== null && (
                 <div className="sm:text-right">
@@ -778,8 +799,13 @@ export function DispatchRunner({
                 return (
                   <tr key={rec.id} className="hover:bg-slate-50">
                     <td className="py-2.5 px-4 font-mono tabular-nums text-slate-400">{i + 1}</td>
-                    <td className="py-2.5 px-4 text-slate-900 font-medium max-w-[200px] truncate">
-                      {rec.name || '—'}
+                    <td className="py-2.5 px-4 text-slate-900 font-medium max-w-[220px]">
+                      <span className="block truncate">{rec.name || '—'}</span>
+                      {meterIdColumn && rec.row[meterIdColumn] && (
+                        <span className="block text-[11px] font-mono tabular-nums text-slate-500 truncate">
+                          {t.wizard.consumerNoLabel}: {rec.row[meterIdColumn]}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2.5 px-4 font-mono tabular-nums text-slate-700 whitespace-nowrap">
                       {formatPhoneDisplay(rec.phone, campaign.countryCode)}

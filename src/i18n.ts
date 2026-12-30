@@ -98,6 +98,8 @@ export interface Translations {
     duplicateKeepAll: string;
     duplicateSkip: string;
     multiMeterNote: string;
+    separateMeterNote: string;
+    consumerNoLabel: string;
     metersLabel: string;
     insertMultiMeterTip: string;
     totalArrears: string;
@@ -272,11 +274,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       valid: 'वैध नंबर',
       invalid: 'अवैध',
       duplicate: 'दुबार वगळले',
-      duplicateModeLabel: 'एकाच नंबरवर अनेक मीटर असल्यास:',
-      duplicateGroup: 'एकत्र करून १ मेसेज (शिफारस)',
-      duplicateKeepAll: 'प्रत्येक मीटरला वेगळा मेसेज',
+      duplicateModeLabel: 'एकाच नंबरवर अनेक ग्राहक क्रमांक असल्यास:',
+      duplicateGroup: 'एकत्र करून १ मेसेज',
+      duplicateKeepAll: 'प्रत्येक ग्राहक क्रमांकाला वेगळा मेसेज (शिफारस)',
       duplicateSkip: 'दुबार नंबर वगळा',
       multiMeterNote: 'ग्राहकांकडे अनेक मीटर सापडले — त्यांचे सर्व मीटर व एकूण थकबाकी एकत्र केली आहे.',
+      separateMeterNote: 'ग्राहक क्रमांक एकाच मोबाईल नंबरवर आहेत — प्रत्येक ग्राहक क्रमांकासाठी वेगळा मेसेज जाईल.',
+      consumerNoLabel: 'ग्राहक क्र.',
       metersLabel: 'मीटर',
       insertMultiMeterTip: 'एकत्रित मीटर यादी दाखवण्यासाठी {{METER_SUMMARY}} जोडा.',
       totalArrears: 'एकूण थकबाकी',
@@ -454,11 +458,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       valid: 'Valid',
       invalid: 'Invalid',
       duplicate: 'Duplicates skipped',
-      duplicateModeLabel: 'When multiple meters share the same mobile:',
-      duplicateGroup: 'Combine into 1 message (Recommended)',
-      duplicateKeepAll: 'Send separate message per meter',
+      duplicateModeLabel: 'When multiple consumer numbers share a mobile:',
+      duplicateGroup: 'Combine into 1 message',
+      duplicateKeepAll: 'Separate message per consumer no. (Recommended)',
       duplicateSkip: 'Skip duplicates',
       multiMeterNote: 'customers have multiple meters — combined their meters and total arrears.',
+      separateMeterNote: 'consumer numbers share a mobile number — each will receive a separate message.',
+      consumerNoLabel: 'Consumer No.',
       metersLabel: 'meters',
       insertMultiMeterTip: 'Insert {{METER_SUMMARY}} to list each meter and its pending amount.',
       totalArrears: 'Total Arrears',

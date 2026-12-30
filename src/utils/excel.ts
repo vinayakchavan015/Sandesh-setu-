@@ -3,41 +3,141 @@ import type {CampaignRecord, ParsedSheetResult, RecipientRecord, RowData} from '
 import {buildSmsLink, buildWhatsAppLink} from './phone';
 import {renderTemplateMessage} from './template';
 
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function isDateColumnHeader(header: string): boolean {
+  const low = header.trim().toLowerCase();
+  return (
+    low.includes('date') ||
+    low.includes('दिनांक') ||
+    low.includes('तारीख') ||
+    low.includes('due') ||
+    low.includes('validity') ||
+    low.includes('deadline')
+  );
+}
+
+function isExcelDateFormat(fmt: string | number | undefined): boolean {
+  if (typeof fmt !== 'string') return false;
+  const cleaned = fmt.replace(/\[[^\]]*\]/g, '').replace(/"[^"]*"/g, '').trim();
+  if (!cleaned || cleaned.toLowerCase() === 'general') return false;
+  return /[dmy]/i.test(cleaned) && !/^[\s#0.,%E+\-]+$/.test(cleaned);
+}
+
+function formatExcelSerialDate(serial: number): string | null {
+  const parsed = XLSX.SSF.parse_date_code(serial);
+  if (!parsed || !parsed.y || !parsed.m || !parsed.d) return null;
+  if (parsed.y < 1950 || parsed.y > 2150) return null;
+  return `${pad2(parsed.d)}-${pad2(parsed.m)}-${parsed.y}`;
+}
+
+function formatDateObject(date: Date): string {
+  // Excel JS Date objects produced by SheetJS can sit near midnight UTC/local;
+  // round by adding 12h in UTC to avoid a -1 day shift across timezones like IST.
+  const shifted = new Date(date.getTime() + 12 * 60 * 60 * 1000);
+  return `${pad2(shifted.getUTCDate())}-${pad2(shifted.getUTCMonth() + 1)}-${shifted.getUTCFullYear()}`;
+}
+
+function normalizeDateString(raw: string): string {
+  const trimmed = raw.trim();
+  const isoMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(trimmed);
+  if (isoMatch) {
+    return `${pad2(Number(isoMatch[3]))}-${pad2(Number(isoMatch[2]))}-${isoMatch[1]}`;
+  }
+  return trimmed;
+}
+
+function readCellValue(cell: XLSX.CellObject | undefined, header: string): string {
+  if (!cell) return '';
+
+  const isDateCol = isDateColumnHeader(header);
+
+  if (cell.t === 'd' && cell.v instanceof Date && !Number.isNaN(cell.v.getTime())) {
+    return formatDateObject(cell.v);
+  }
+
+  if (cell.t === 'n' && typeof cell.v === 'number') {
+    const looksLikeDate =
+      cell.v >= 25000 &&
+      cell.v <= 80000 &&
+      (isExcelDateFormat(cell.z) || isDateCol);
+
+    if (looksLikeDate) {
+      const formatted = formatExcelSerialDate(cell.v);
+      if (formatted) return formatted;
+    }
+
+    // Avoid scientific notation for mobile/consumer ID numbers
+    if (typeof cell.w === 'string' && cell.w.trim() && !/e[+-]\d+/i.test(cell.w)) {
+      return cell.w.trim();
+    }
+    if (Number.isInteger(cell.v)) {
+      return cell.v.toFixed(0);
+    }
+    return String(cell.v);
+  }
+
+  if (typeof cell.w === 'string' && cell.w.trim() !== '') {
+    // If SheetJS auto-formatted a date string in US short format (e.g. 12/31/26) for a numeric cell
+    const val = cell.w.trim();
+    return isDateCol ? normalizeDateString(val) : val;
+  }
+
+  const rawText = String(cell.v ?? '').trim();
+  return isDateCol ? normalizeDateString(rawText) : rawText;
+}
+
 export async function parseSpreadsheetFile(file: File): Promise<ParsedSheetResult> {
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, {type: 'array', raw: false});
+  const workbook = XLSX.read(buffer, {
+    type: 'array',
+    cellDates: false,
+    cellNF: true,
+    cellText: true,
+  });
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) {
     throw new Error('No sheet found in the uploaded file.');
   }
 
   const sheet = workbook.Sheets[firstSheetName];
-  const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    defval: '',
-    blankrows: false,
-  });
-
-  if (matrix.length < 1) {
+  if (!sheet || !sheet['!ref']) {
     throw new Error('The uploaded file appears to be empty.');
   }
 
-  const headerRow = matrix[0].map((cell, index) => {
-    const label = String(cell ?? '').trim();
-    return label || `Column ${index + 1}`;
-  });
+  const range = XLSX.utils.decode_range(sheet['!ref']);
+  const totalCols = range.e.c - range.s.c + 1;
+  if (totalCols <= 0 || range.e.r < range.s.r) {
+    throw new Error('The uploaded file appears to be empty.');
+  }
+
+  const headerRow: string[] = [];
+  for (let c = range.s.c; c <= range.e.c; c += 1) {
+    const headerCell = sheet[XLSX.utils.encode_cell({r: range.s.r, c})] as
+      | XLSX.CellObject
+      | undefined;
+    const label = headerCell ? readCellValue(headerCell, '').trim() : '';
+    headerRow.push(label || `Column ${c - range.s.c + 1}`);
+  }
 
   const rows: RowData[] = [];
-  for (let i = 1; i < matrix.length; i += 1) {
-    const sourceRow = matrix[i];
-    if (!sourceRow || sourceRow.every((cell) => String(cell ?? '').trim() === '')) {
-      continue;
-    }
+  for (let r = range.s.r + 1; r <= range.e.r; r += 1) {
     const rowObj: RowData = {};
-    headerRow.forEach((col, colIndex) => {
-      rowObj[col] = String(sourceRow[colIndex] ?? '').trim();
-    });
-    rows.push(rowObj);
+    let hasAnyValue = false;
+
+    for (let c = range.s.c; c <= range.e.c; c += 1) {
+      const colName = headerRow[c - range.s.c];
+      const cell = sheet[XLSX.utils.encode_cell({r, c})] as XLSX.CellObject | undefined;
+      const value = readCellValue(cell, colName);
+      if (value !== '') hasAnyValue = true;
+      rowObj[colName] = value;
+    }
+
+    if (hasAnyValue) {
+      rows.push(rowObj);
+    }
   }
 
   if (rows.length === 0) {

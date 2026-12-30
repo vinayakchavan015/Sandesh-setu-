@@ -181,19 +181,28 @@ function buildRecipients(
   }
 
   const seenPhones = new Set<string>();
+  const seenPhoneMeters = new Set<string>();
   return rows.map((row, index) => {
     const rawPhone = phoneColumn ? row[phoneColumn] ?? '' : '';
     const {normalized, isValid} = normalizePhoneNumber(rawPhone, countryCode);
-    const alreadySeen = isValid && seenPhones.has(normalized);
-    const isDuplicate = duplicateMode === 'skip_duplicates' && alreadySeen;
-    if (isValid && !alreadySeen) {
-      seenPhones.add(normalized);
+    const meterLabel = meterIdColumn ? row[meterIdColumn] ?? '' : '';
+    const meterKey = meterLabel.trim().toLowerCase();
+
+    let isDuplicate = false;
+    if (isValid) {
+      if (duplicateMode === 'skip_duplicates') {
+        isDuplicate = seenPhones.has(normalized);
+        seenPhones.add(normalized);
+      } else if (duplicateMode === 'keep_all' && meterKey) {
+        const pairKey = `${normalized}|${meterKey}`;
+        isDuplicate = seenPhoneMeters.has(pairKey);
+        seenPhoneMeters.add(pairKey);
+      }
     }
 
     const name = nameColumn ? row[nameColumn] ?? '' : '';
     const rawAmount = amountColumn ? row[amountColumn] ?? '' : '';
     const amount = parseAmountValue(rawAmount);
-    const meterLabel = meterIdColumn ? row[meterIdColumn] ?? '' : '';
     const enrichedRow: RowData = {
       ...row,
       METER_COUNT: '1',
@@ -244,7 +253,7 @@ export function CampaignWizard({
   );
   const [countryCode, setCountryCode] = useState<string>(activeCampaign?.countryCode || '+91');
   const [duplicateMode, setDuplicateMode] = useState<DuplicateMode>(
-    activeCampaign?.duplicateMode || 'group_by_phone',
+    activeCampaign?.duplicateMode || 'keep_all',
   );
 
   const [columns, setColumns] = useState<string[]>(() => {
@@ -340,10 +349,37 @@ export function CampaignWizard({
     () => recipients.filter((r) => r.isValid && r.isDuplicate).length,
     [recipients],
   );
+  const meterIdColumn = useMemo(
+    () =>
+      guessColumnByKeywords(columns, [
+        'consumer number',
+        'consumer no',
+        'meter number',
+        'meter no',
+        'meter',
+        'account no',
+        'account',
+        'id',
+        'ग्राहक क्र',
+        'मीटर',
+      ]),
+    [columns],
+  );
   const multiMeterCustomersCount = useMemo(
     () => validRecipients.filter((r) => (r.meterCount ?? 1) > 1).length,
     [validRecipients],
   );
+  const sharedPhoneSeparateRowsCount = useMemo(() => {
+    const counts = new Map<string, number>();
+    validRecipients.forEach((r) => {
+      counts.set(r.phone, (counts.get(r.phone) ?? 0) + 1);
+    });
+    let total = 0;
+    counts.forEach((c) => {
+      if (c > 1) total += c;
+    });
+    return total;
+  }, [validRecipients]);
   const totalArrears = useMemo(
     () => validRecipients.reduce((sum, r) => sum + (r.amount ?? 0), 0),
     [validRecipients],
@@ -454,6 +490,7 @@ export function CampaignWizard({
   function handleRemoveInvalid() {
     const kept: RowData[] = [];
     const seen = new Set<string>();
+    const seenPairs = new Set<string>();
     rows.forEach((row) => {
       const rawPhone = phoneColumn ? row[phoneColumn] ?? '' : '';
       const {normalized, isValid} = normalizePhoneNumber(rawPhone, countryCode);
@@ -461,6 +498,13 @@ export function CampaignWizard({
       if (duplicateMode === 'skip_duplicates') {
         if (seen.has(normalized)) return;
         seen.add(normalized);
+      } else if (duplicateMode === 'keep_all' && meterIdColumn) {
+        const meterKey = (row[meterIdColumn] ?? '').trim().toLowerCase();
+        if (meterKey) {
+          const pairKey = `${normalized}|${meterKey}`;
+          if (seenPairs.has(pairKey)) return;
+          seenPairs.add(pairKey);
+        }
       }
       kept.push(row);
     });
@@ -839,8 +883,8 @@ export function CampaignWizard({
                   </p>
                   <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
                     {([
-                      ['group_by_phone', t.wizard.duplicateGroup],
                       ['keep_all', t.wizard.duplicateKeepAll],
+                      ['group_by_phone', t.wizard.duplicateGroup],
                       ['skip_duplicates', t.wizard.duplicateSkip],
                     ] as const).map(([modeKey, label]) => (
                       <button
@@ -861,6 +905,11 @@ export function CampaignWizard({
                       </button>
                     ))}
                   </div>
+                  {duplicateMode === 'keep_all' && sharedPhoneSeparateRowsCount > 0 && (
+                    <p className="text-xs text-emerald-700 font-medium">
+                      {sharedPhoneSeparateRowsCount} {t.wizard.separateMeterNote}
+                    </p>
+                  )}
                   {duplicateMode === 'group_by_phone' && multiMeterCustomersCount > 0 && (
                     <p className="text-xs text-emerald-700 font-medium">
                       {multiMeterCustomersCount} {t.wizard.multiMeterNote}{' '}
@@ -985,8 +1034,13 @@ export function CampaignWizard({
                               <td className="py-2 px-3 font-mono tabular-nums text-slate-400">
                                 {i + 1}
                               </td>
-                              <td className="py-2 px-3 text-slate-900 font-medium max-w-[220px]">
+                              <td className="py-2 px-3 text-slate-900 font-medium max-w-[240px]">
                                 <span className="truncate block">{r.name || '—'}</span>
+                                {meterIdColumn && r.row[meterIdColumn] && (
+                                  <span className="block text-[11px] text-slate-500 font-mono tabular-nums truncate">
+                                    {t.wizard.consumerNoLabel}: {r.row[meterIdColumn]}
+                                  </span>
+                                )}
                                 {(r.meterCount ?? 1) > 1 && (
                                   <span className="text-[11px] text-emerald-700 font-medium tabular-nums">
                                     {r.meterCount} {t.wizard.metersLabel}
