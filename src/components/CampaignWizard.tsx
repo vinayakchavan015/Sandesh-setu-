@@ -610,7 +610,7 @@ export function CampaignWizard({
           nameColumn,
           amountColumn,
           recipients: freshRecipients,
-          minDelaySec: 15,
+          minDelaySec: 30,
           maxDelaySec: 30,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),

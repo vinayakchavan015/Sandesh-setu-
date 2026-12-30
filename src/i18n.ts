@@ -21,6 +21,7 @@ export interface Translations {
     back: string;
     saveTemplate: string;
     openWhatsApp: string;
+    sendAndNext: string;
     markSentNext: string;
     skip: string;
     markBlocked: string;
@@ -125,6 +126,15 @@ export interface Translations {
     currentRecipient: string;
     pacingReady: string;
     pacingWait: string;
+    soundAlert: string;
+    fixedSecLabel: string;
+    directAutoHint: string;
+    apiTemplateTitle: string;
+    apiTemplateHint: string;
+    apiTemplateName: string;
+    apiTemplateLang: string;
+    apiTemplateVars: string;
+    apiTemplateAddVar: string;
     allDoneTitle: string;
     allDoneDesc: string;
     blockedFollowUpTitle: string;
@@ -202,6 +212,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       back: 'मागे',
       saveTemplate: 'टेम्पलेट म्हणून जतन करा',
       openWhatsApp: 'WhatsApp वर पाठवा',
+      sendAndNext: 'WhatsApp उघडा व पुढे जा',
       markSentNext: 'पाठवले म्हणून नोंदवा व पुढे जा',
       skip: 'वगळा',
       markBlocked: 'ब्लॉक / WA नाही',
@@ -306,6 +317,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       currentRecipient: 'सध्याचा ग्राहक',
       pacingReady: 'पुढील मेसेज पाठवण्यासाठी तयार',
       pacingWait: 'पुढील सुरक्षित मेसेजसाठी प्रतीक्षा',
+      soundAlert: 'वेळ पूर्ण होताच आवाज',
+      fixedSecLabel: 'नियमित सेकंद:',
+      directAutoHint: 'वरील बटनावर क्लिक करा: WhatsApp उघडेल, पाठवले म्हणून नोंद होईल आणि पुढील ग्राहकासाठी अचूक ३० सेकंद टाइमर सुरू होईल. वेळ पूर्ण होताच आवाज येईल.',
+      apiTemplateTitle: 'Approved Meta Template (नवीन ग्राहकांसाठी ऑटो-सेंड)',
+      apiTemplateHint: 'पहिल्यांदा मेसेज पाठवण्यासाठी Meta Business Manager मधील मंजूर Template नाव टाका (उदा. arrears_reminder). रिकामे ठेवल्यास साधा text मेसेज जाईल.',
+      apiTemplateName: 'Template नाव',
+      apiTemplateLang: 'भाषा कोड',
+      apiTemplateVars: 'Body Variables ({{1}}, {{2}}... साठी कॉलम निवडा)',
+      apiTemplateAddVar: '+ व्हेरिएबल जोडा',
       allDoneTitle: 'सर्व ग्राहकांवरील प्रक्रिया पूर्ण झाली!',
       allDoneDesc: 'तुम्ही खालील बटनावरून WhatsApp लिंक आणि स्थितीसह संपूर्ण Excel अहवाल डाउनलोड करू शकता.',
       blockedFollowUpTitle: 'ब्लॉक किंवा WhatsApp नसलेले ग्राहक',
@@ -386,6 +406,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       back: 'Back',
       saveTemplate: 'Save as Template',
       openWhatsApp: 'Open in WhatsApp',
+      sendAndNext: 'Open WhatsApp & Next',
       markSentNext: 'Mark Sent & Next',
       skip: 'Skip',
       markBlocked: 'Blocked / No WA',
@@ -490,6 +511,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       currentRecipient: 'Current Recipient',
       pacingReady: 'Ready to send next message',
       pacingWait: 'Recommended cooldown timer',
+      soundAlert: 'Sound alert when ready',
+      fixedSecLabel: 'Fixed sec:',
+      directAutoHint: 'One click opens WhatsApp, marks sent, and starts the exact countdown for the next customer. A chime plays as soon as the timer hits zero.',
+      apiTemplateTitle: 'Approved Meta Template (for cold automated sends)',
+      apiTemplateHint: 'Enter an approved Meta template name for first-time reminders (e.g. arrears_reminder). Leave blank to send plain text.',
+      apiTemplateName: 'Template Name',
+      apiTemplateLang: 'Language Code',
+      apiTemplateVars: 'Body Variables (map columns for {{1}}, {{2}}...)',
+      apiTemplateAddVar: '+ Add Variable',
       allDoneTitle: 'All recipients processed!',
       allDoneDesc: 'Download your updated Excel report including delivery statuses and WhatsApp links.',
       blockedFollowUpTitle: 'Blocked or No-WhatsApp Customers',

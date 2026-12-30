@@ -2,6 +2,8 @@ import {
   AlertCircle,
   ArrowLeft,
   Ban,
+  Bell,
+  BellOff,
   Check,
   CheckCircle2,
   Clock,
@@ -12,11 +14,13 @@ import {
   Pause,
   Phone,
   Play,
+  Plus,
   RotateCcw,
   Search,
   Send,
   SkipForward,
   Square,
+  Trash2,
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {Translations} from '../i18n';
@@ -57,6 +61,11 @@ export function DispatchRunner({
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [cooldownLeft, setCooldownLeft] = useState<number>(0);
+  const [cooldownTotal, setCooldownTotal] = useState<number>(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const soundEnabledRef = useRef<boolean>(true);
+  soundEnabledRef.current = soundEnabled;
+  const prevCooldownRef = useRef<number>(0);
 
   // Cloud API auto-sender state
   const [isAutoRunning, setIsAutoRunning] = useState(false);
@@ -120,7 +129,42 @@ export function DispatchRunner({
     });
   }, [validRecipients, filterStatus, searchQuery]);
 
+  function playReadyChime() {
+    if (!soundEnabledRef.current) return;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.setValueAtTime(880, now + 0.12);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.4);
+      window.setTimeout(() => {
+        void ctx.close();
+      }, 600);
+    } catch {
+      // Ignore if browser blocks audio playback
+    }
+  }
+
   // Direct-mode cooldown visual timer
+  useEffect(() => {
+    if (prevCooldownRef.current > 0 && cooldownLeft === 0) {
+      playReadyChime();
+    }
+    prevCooldownRef.current = cooldownLeft;
+  }, [cooldownLeft]);
+
   useEffect(() => {
     if (cooldownLeft <= 0) return;
     const timer = window.setInterval(() => {
@@ -182,6 +226,7 @@ export function DispatchRunner({
     if (triggerCooldown && status === 'sent' && remainingPending > 0) {
       const span = Math.max(0, campaign.maxDelaySec - campaign.minDelaySec);
       const randomDelay = campaign.minDelaySec + Math.floor(Math.random() * (span + 1));
+      setCooldownTotal(randomDelay);
       setCooldownLeft(randomDelay);
     }
 
@@ -198,6 +243,16 @@ export function DispatchRunner({
       ...campaign,
       minDelaySec,
       maxDelaySec,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  function handleMetaTemplateUpdate(
+    patch: Partial<Pick<CampaignRecord, 'metaTemplateName' | 'metaTemplateLang' | 'metaTemplateVars'>>,
+  ) {
+    onUpdateCampaign({
+      ...campaign,
+      ...patch,
       updatedAt: new Date().toISOString(),
     });
   }
@@ -223,6 +278,7 @@ export function DispatchRunner({
       errorMessage: undefined,
     }));
     setCooldownLeft(0);
+    setCooldownTotal(0);
     onUpdateCampaign({
       ...campaign,
       recipients: reset,
@@ -259,6 +315,16 @@ export function DispatchRunner({
         amount: rec.rawAmount,
       });
 
+      const tplName = (workingCampaign.metaTemplateName || '').trim();
+      const tplLang = (workingCampaign.metaTemplateLang || 'mr').trim() || 'mr';
+      const tplVars = (workingCampaign.metaTemplateVars || []).map((col) => {
+        if (!col) return '-';
+        if (col === '__NAME__') return rec.name || '-';
+        if (col === '__AMOUNT__') return rec.rawAmount || (rec.amount !== null ? String(rec.amount) : '-');
+        if (col === '__PHONE__') return rec.rawPhone || rec.phone;
+        return String(rec.row[col] ?? '-').trim() || '-';
+      });
+
       try {
         const res = await fetch('/api/whatsapp/send', {
           method: 'POST',
@@ -267,6 +333,13 @@ export function DispatchRunner({
             to: rec.phone,
             message: personalized,
             countryCode: workingCampaign.countryCode,
+            ...(tplName
+              ? {
+                  templateName: tplName,
+                  templateLang: tplLang,
+                  templateParams: tplVars,
+                }
+              : {}),
           }),
         });
         const data = (await res.json()) as {
@@ -418,9 +491,10 @@ export function DispatchRunner({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {[
-              {min: 5, max: 10},
-              {min: 10, max: 20},
-              {min: 15, max: 30},
+              {min: 30, max: 30, label: `30 ${t.wizard.seconds}`},
+              {min: 60, max: 60, label: `60 ${t.wizard.seconds}`},
+              {min: 15, max: 30, label: `15–30 ${t.wizard.seconds}`},
+              {min: 10, max: 20, label: `10–20 ${t.wizard.seconds}`},
             ].map((preset) => {
               const active =
                 campaign.minDelaySec === preset.min && campaign.maxDelaySec === preset.max;
@@ -435,10 +509,27 @@ export function DispatchRunner({
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  {preset.min}–{preset.max} {t.wizard.seconds}
+                  {preset.label}
                 </button>
               );
             })}
+            <label className="inline-flex items-center gap-1.5 pl-1 text-xs text-slate-600">
+              <span>{t.wizard.fixedSecLabel}</span>
+              <input
+                type="number"
+                min={5}
+                max={300}
+                value={campaign.minDelaySec === campaign.maxDelaySec ? campaign.minDelaySec : ''}
+                placeholder="30"
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (!Number.isFinite(val)) return;
+                  const clamped = Math.max(5, Math.min(300, Math.round(val)));
+                  handleDelayPreset(clamped, clamped);
+                }}
+                className="w-16 px-2 py-1 text-xs font-mono tabular-nums border border-slate-200 rounded-lg focus:outline-none focus:border-[#0B7A5C]"
+              />
+            </label>
           </div>
         </div>
 
@@ -499,54 +590,162 @@ export function DispatchRunner({
               </div>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold text-slate-900">
-                  {t.wizard.modeApiTitle}
-                </p>
-                <p className="text-xs text-slate-600 tabular-nums mt-0.5">
-                  {apiNextDelay > 0
-                    ? `${t.wizard.pacingWait}: ${apiNextDelay} ${t.wizard.seconds}`
-                    : `${pendingRecipients.length} ${t.wizard.status.pending}`}
-                </p>
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    {t.wizard.modeApiTitle}
+                  </p>
+                  <p className="text-xs text-slate-600 tabular-nums mt-0.5">
+                    {apiNextDelay > 0
+                      ? `${t.wizard.pacingWait}: ${apiNextDelay} ${t.wizard.seconds}`
+                      : `${pendingRecipients.length} ${t.wizard.status.pending} · ${
+                          campaign.minDelaySec === campaign.maxDelaySec
+                            ? `${campaign.minDelaySec} ${t.wizard.seconds}`
+                            : `${campaign.minDelaySec}–${campaign.maxDelaySec} ${t.wizard.seconds}`
+                        }`}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {!isAutoRunning ? (
+                    <button
+                      type="button"
+                      onClick={() => void startCloudApiDispatch()}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B7A5C] hover:bg-[#09634B] text-white text-sm font-medium rounded-lg cursor-pointer"
+                    >
+                      <Play className="w-4 h-4" />
+                      {t.actions.startAutoSend}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !pauseFlagRef.current;
+                          pauseFlagRef.current = next;
+                          setIsPaused(next);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium rounded-lg cursor-pointer"
+                      >
+                        {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                        {isPaused ? t.actions.resume : t.actions.pause}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopFlagRef.current = true;
+                          setIsAutoRunning(false);
+                          setIsPaused(false);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-lg cursor-pointer"
+                      >
+                        <Square className="w-3.5 h-3.5" />
+                        {t.actions.stop}
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                {!isAutoRunning ? (
-                  <button
-                    type="button"
-                    onClick={() => void startCloudApiDispatch()}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B7A5C] hover:bg-[#09634B] text-white text-sm font-medium rounded-lg cursor-pointer"
-                  >
-                    <Play className="w-4 h-4" />
-                    {t.actions.startAutoSend}
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = !pauseFlagRef.current;
-                        pauseFlagRef.current = next;
-                        setIsPaused(next);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium rounded-lg cursor-pointer"
-                    >
-                      {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-                      {isPaused ? t.actions.resume : t.actions.pause}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        stopFlagRef.current = true;
-                        setIsAutoRunning(false);
-                        setIsPaused(false);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-lg cursor-pointer"
-                    >
-                      <Square className="w-3.5 h-3.5" />
-                      {t.actions.stop}
-                    </button>
-                  </>
+
+              {/* Optional Approved Meta Template mapping */}
+              <div className="pt-4 border-t border-slate-100 space-y-3">
+                <div>
+                  <p className="text-xs font-semibold text-slate-800">{t.wizard.apiTemplateTitle}</p>
+                  <p className="text-[11px] text-slate-600 mt-0.5">{t.wizard.apiTemplateHint}</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      {t.wizard.apiTemplateName}
+                    </label>
+                    <input
+                      type="text"
+                      value={campaign.metaTemplateName || ''}
+                      onChange={(e) =>
+                        handleMetaTemplateUpdate({metaTemplateName: e.target.value})
+                      }
+                      placeholder="arrears_reminder"
+                      disabled={isAutoRunning}
+                      className="w-full px-3 py-1.5 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-[#0B7A5C] disabled:bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      {t.wizard.apiTemplateLang}
+                    </label>
+                    <input
+                      type="text"
+                      value={campaign.metaTemplateLang || 'mr'}
+                      onChange={(e) =>
+                        handleMetaTemplateUpdate({metaTemplateLang: e.target.value})
+                      }
+                      placeholder="mr / en_US"
+                      disabled={isAutoRunning}
+                      className="w-full px-3 py-1.5 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-[#0B7A5C] disabled:bg-slate-50"
+                    />
+                  </div>
+                </div>
+                {(campaign.metaTemplateName || '').trim() && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-slate-600">
+                        {t.wizard.apiTemplateVars}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isAutoRunning}
+                        onClick={() =>
+                          handleMetaTemplateUpdate({
+                            metaTemplateVars: [...(campaign.metaTemplateVars || []), ''],
+                          })
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0B7A5C] hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        <Plus className="w-3 h-3" />
+                        {t.wizard.apiTemplateAddVar}
+                      </button>
+                    </div>
+                    {(campaign.metaTemplateVars || []).map((colVal, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono text-slate-500 w-10 shrink-0">
+                          {`{{${idx + 1}}}`}
+                        </span>
+                        <select
+                          value={colVal}
+                          disabled={isAutoRunning}
+                          onChange={(e) => {
+                            const next = [...(campaign.metaTemplateVars || [])];
+                            next[idx] = e.target.value;
+                            handleMetaTemplateUpdate({metaTemplateVars: next});
+                          }}
+                          className="flex-1 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:border-[#0B7A5C]"
+                        >
+                          <option value="">{t.wizard.optionalNone}</option>
+                          <option value="__NAME__">{t.wizard.nameCol}</option>
+                          <option value="__AMOUNT__">{t.wizard.amountCol}</option>
+                          <option value="__PHONE__">{t.wizard.phoneCol}</option>
+                          {campaign.columns.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={isAutoRunning}
+                          onClick={() => {
+                            const next = (campaign.metaTemplateVars || []).filter(
+                              (_, i) => i !== idx,
+                            );
+                            handleMetaTemplateUpdate({metaTemplateVars: next});
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
@@ -586,18 +785,45 @@ export function DispatchRunner({
               {getPersonalizedMessage(currentRecipient)}
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <div className="text-xs tabular-nums">
-                {cooldownLeft > 0 ? (
-                  <span className="text-amber-700 font-medium">
-                    {t.wizard.pacingWait}: {cooldownLeft} {t.wizard.seconds}
-                  </span>
-                ) : (
-                  <span className="text-emerald-700 font-medium">{t.wizard.pacingReady}</span>
-                )}
+            <div className="space-y-2.5 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                <div className="flex items-center gap-2">
+                  {cooldownLeft > 0 ? (
+                    <span className="text-amber-700 font-semibold font-mono">
+                      {t.wizard.pacingWait}: {cooldownLeft} {t.wizard.seconds}
+                    </span>
+                  ) : (
+                    <span className="text-emerald-700 font-semibold">{t.wizard.pacingReady}</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSoundEnabled((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  {soundEnabled ? (
+                    <Bell className="w-3.5 h-3.5 text-[#0B7A5C]" />
+                  ) : (
+                    <BellOff className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                  {t.wizard.soundAlert}
+                </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              {cooldownLeft > 0 && cooldownTotal > 0 && (
+                <div className="w-full h-1.5 bg-amber-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-amber-500 transition-all duration-1000 ease-linear"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, ((cooldownTotal - cooldownLeft) / cooldownTotal) * 100))}%`,
+                    }}
+                  />
+                </div>
+              )}
+
+              <p className="text-[11px] text-slate-500 leading-relaxed">{t.wizard.directAutoHint}</p>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <a
                   href={buildWhatsAppLink(
                     currentRecipient.phone,
@@ -605,10 +831,19 @@ export function DispatchRunner({
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B7A5C] hover:bg-[#09634B] text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap"
+                  onClick={() => {
+                    window.setTimeout(() => {
+                      updateRecipientStatus(currentRecipient.id, 'sent', {}, true);
+                    }, 150);
+                  }}
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    cooldownLeft > 0
+                      ? 'bg-slate-600 hover:bg-slate-700'
+                      : 'bg-[#0B7A5C] hover:bg-[#09634B] ring-2 ring-emerald-200'
+                  }`}
                 >
                   <Send className="w-4 h-4" />
-                  {t.actions.openWhatsApp}
+                  {t.actions.sendAndNext}
                   <ExternalLink className="w-3.5 h-3.5 opacity-80" />
                 </a>
 

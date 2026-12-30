@@ -73,11 +73,21 @@ async function createServer() {
       to?: unknown;
       message?: unknown;
       countryCode?: unknown;
+      templateName?: unknown;
+      templateLang?: unknown;
+      templateParams?: unknown;
     };
 
     const rawTo = typeof body.to === 'string' ? body.to : '';
     const message = typeof body.message === 'string' ? body.message.trim() : '';
     const countryCode = typeof body.countryCode === 'string' ? body.countryCode : '+91';
+    const templateName = typeof body.templateName === 'string' ? body.templateName.trim() : '';
+    const templateLang = typeof body.templateLang === 'string' ? body.templateLang.trim() : 'mr';
+    const templateParams = Array.isArray(body.templateParams)
+      ? body.templateParams
+          .map((item) => String(item ?? '').trim().slice(0, 1024))
+          .slice(0, 20)
+      : [];
 
     const recipient = normalizePhoneDigits(rawTo, countryCode);
     if (!recipient) {
@@ -89,7 +99,24 @@ async function createServer() {
       return;
     }
 
-    if (!message || message.length > 4096) {
+    if (templateName) {
+      if (!/^[a-z0-9_]{1,512}$/.test(templateName)) {
+        res.status(400).json({
+          ok: false,
+          error: 'INVALID_TEMPLATE_NAME',
+          message: 'Template name must use lowercase letters, numbers, and underscores only.',
+        });
+        return;
+      }
+      if (!/^[a-z]{2}(_[A-Z]{2})?$/.test(templateLang)) {
+        res.status(400).json({
+          ok: false,
+          error: 'INVALID_TEMPLATE_LANG',
+          message: 'Template language code must look like "mr", "en", or "en_US".',
+        });
+        return;
+      }
+    } else if (!message || message.length > 4096) {
       res.status(400).json({
         ok: false,
         error: 'INVALID_MESSAGE',
@@ -100,22 +127,50 @@ async function createServer() {
 
     try {
       const endpoint = `https://graph.facebook.com/${encodeURIComponent(config.apiVersion)}/${encodeURIComponent(config.phoneNumberId)}/messages`;
+      const metaPayload = templateName
+        ? {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: recipient,
+            type: 'template',
+            template: {
+              name: templateName,
+              language: {
+                code: templateLang,
+              },
+              ...(templateParams.length > 0
+                ? {
+                    components: [
+                      {
+                        type: 'body',
+                        parameters: templateParams.map((text) => ({
+                          type: 'text',
+                          text: text || '-',
+                        })),
+                      },
+                    ],
+                  }
+                : {}),
+            },
+          }
+        : {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: recipient,
+            type: 'text',
+            text: {
+              preview_url: false,
+              body: message,
+            },
+          };
+
       const apiResponse = await fetch(endpoint, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${config.accessToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          messaging_product: 'whatsapp',
-          recipient_type: 'individual',
-          to: recipient,
-          type: 'text',
-          text: {
-            preview_url: false,
-            body: message,
-          },
-        }),
+        body: JSON.stringify(metaPayload),
       });
 
       const payload = (await apiResponse.json()) as {

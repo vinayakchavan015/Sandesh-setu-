@@ -62,6 +62,9 @@ export interface CampaignRecord {
   recipients: RecipientRecord[];
   minDelaySec: number;
   maxDelaySec: number;
+  metaTemplateName?: string;
+  metaTemplateLang?: string;
+  metaTemplateVars?: string[];
   createdAt: string;
   updatedAt: string;
   completedAt?: string;
